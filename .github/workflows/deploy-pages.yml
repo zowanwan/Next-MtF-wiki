@@ -1,0 +1,76 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build project
+        run: pnpm run build
+        env:
+          NEXT_PUBLIC_BASE_PATH: /Next-MtF-wiki
+          NEXT_PUBLIC_SITE_URL: https://zowanwan.github.io/Next-MtF-wiki/
+          NEXT_PUBLIC_ROBOTS_ALLOW: 'false'
+          NEXT_PUBLIC_INCLUDE_SITEMAP: 'false'
+          NEXT_PUBLIC_EDIT_LINK_GITHUB_URL: 'https://github.com/zowanwan/MtF-wiki/tree/master/'
+          NEXT_PUBLIC_DEPLOY_TIME: ${{ github.event.head_commit.timestamp }}
+          NEXT_PUBLIC_SERVER_BUILD_INDEX: 'true'
+          NEXT_PUBLIC_BANNER_TEXT: 'banner-text-disclaimer-preview'
+          NEXT_PUBLIC_OG_BASE_URL: 'https://zowanwan.github.io/Next-MtF-wiki/'
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # GitHub Pages 默认用 Jekyll，会忽略以 _ 开头的目录（Next.js 的 _next 静态资源），
+      # 放置空的 .nojekyll 文件禁用 Jekyll 处理。
+      - name: Disable Jekyll
+        run: touch apps/wiki/out/.nojekyll
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/wiki/out
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
